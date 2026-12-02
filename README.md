@@ -1,127 +1,87 @@
 # ITDCarry
 
-[![CI](https://github.com/thinuka-rgb/itdcarry/actions/workflows/ci.yml/badge.svg)](https://github.com/thinuka-rgb/itdcarry/actions/workflows/ci.yml)
+ITDCarry runs getITD on public FLT3 sequencing reads and compares detected ITD
+lengths with the fragment-analysis calls published for each sample. It is now a
+local, reproducible analysis workflow; no web service or cloud account is
+required.
 
-![ITDCarry demo interface](docs/demo.png)
+## Public benchmark
 
-ITDCarry checks whether a later computational pipeline can recover an exact,
-previously known FLT3 internal tandem duplication from disclosed synthetic
-sequencing reads before a later “not detected” result is treated as technically
-comparable.
+The benchmark is the 185-sample AML capture-sequencing cohort described by
+[Boudry et al. (2022)](https://doi.org/10.1186/s12859-022-04983-6): 114 samples with FLT3-ITD calls and 71 without calls by
+fragment analysis. The study reports 2 x 121 bp sequencing, a median of 4.8
+million read pairs per sample, and public SRA accessions. The bundled
+`data/public_benchmark/samples.tsv` records those accessions and the reference
+ITD lengths and ratios; `flt3_exon14-15_GRCh38.fa` is the study's target
+reference sequence.
 
-**Judge summary:** ITDCarry is a computational comparability check for molecular
-pathology workflows. It asks whether a changed pipeline can still recover an
-exact known marker before a later “not detected” result is treated as technically
-comparable.
+The reference method reports ITD length and ratio, not complete ITD sequence.
+ITDCarry therefore measures length recovery against that reference and lists
+additional getITD calls separately. It cannot distinguish different ITDs of
+the same length, claim exact sequence concordance, or classify every extra
+call as false positive. These archived
+human sequencing reads are downloaded on demand and must not be committed to
+the repository.
 
-> Non-clinical proof of concept. ITDCarry does not determine leukemia, MRD,
-> remission, relapse, or treatment. It does not validate specimen collection,
-> extraction, library preparation, sequencing chemistry, or tissue quality.
+## Run an analysis
 
-## What runs
-
-1. A deterministic generator produces paired 251-bp synthetic reads containing
-   a 21-bp FLT3-ITD at getITD amplicon position 72.
-2. The same fixture runs through pinned getITD 1.5.17 profiles in Daytona.
-3. Python compares position, length, and sequence exactly.
-4. Neo4j stores case-marker-pipeline-challenge provenance and returns the verdict.
-5. FastAPI serves the API and the single-page demo.
-
-```text
-Button → FastAPI → Daytona sandbox → getITD → real TSV
-       → exact matcher → Neo4j provenance query → verdict
-```
-
-Verdicts:
-
-- `COMPUTATIONALLY_OBSERVABLE`: exact synthetic marker recovered.
-- `NOT_TECHNICALLY_COMPARABLE`: execution completed without exact recovery.
-- `NO_CONCLUSION`: execution or provenance computation failed.
-
-## Verified fixture
-
-- Fixture: `FLT3-ITD-DEMO-001`
-- Sequence: `TTGATTTCAGAGAATATGAAT`
-- Length: 21 bp
-- Position: 72, getITD one-based amplicon coordinate
-- Paired reads: 200 fragments, 251 bp
-- Intended synthetic variant-fragment fraction: 0.60
-- Seed: `20260912`
-- Caller: getITD 1.5.17, commit `d5b80410bdf8dfe00474cd8b51fdf27c5ba0911b`
-
-The compatible profile requires two unique supporting reads and recovers the
-marker. The changed profile requires five; the disclosed fixture has four, so
-the completed caller run does not produce a high-confidence exact call.
-
-This is the central demonstration: the biological input is unchanged while one
-disclosed computational threshold changes the reported result.
-
-## Sponsor responsibilities
-
-| Service | Non-decorative responsibility |
-|---|---|
-| Daytona | Creates the clean Python sandbox, receives the fixture/caller, executes getITD, and returns the real output plus sandbox identity. |
-| Neo4j | Stores case-marker-pipeline-challenge provenance and computes the scoped verdict from graph relationships. |
-| GitHub | Hosts the reproducible source, disclosed fixture, versioned profiles, tests, and CI. |
-
-## Setup
+Python 3.11–3.14 and `curl` are required. Install the small Python dependency
+set and run one sample from the published cohort:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
+python -m pip install -e .
+python -m pipeline.benchmark --accession SRR15006397
 ```
 
-Copy `.env.example` to `.env` and set Daytona values. Neo4j Aura credentials can
-be stored in ignored `secrets/neo4j.env` using Aura's downloaded format.
+That sample has a published 21 bp reference ITD. The command downloads its
+paired FASTQs from ENA, verifies the published MD5 checksums, streams the reads
+to retain pairs with a matching FLT3 reference k-mer, runs the vendored getITD
+1.5.17 caller twice on the same read pairs (minimum two versus five unique
+supporting reads), and writes a JSON report plus raw caller logs under
+`results/real_benchmark/`. Raw downloads live under `data/raw/`; both locations
+are ignored by Git.
 
-Generate fixture:
+The caller uses four workers by default; lower or raise this with `--threads`.
 
-```powershell
-python pipeline/generate_reads.py --reference vendor/getitd/anno/amplicon.txt --output data/synthetic_case/generated
-```
+## First real-data result
 
-Run tests and app:
+The first run, `SRR15006397`, retained 8,551 of 4,360,381 read pairs after
+the exact spaced-k-mer prefilter. getITD reported two 21 bp calls and one
+42 bp call at both support thresholds. The published fragment-analysis table
+reports a 21 bp ITD at ratio 0.74, so the expected length was recovered and
+the extra 42 bp call remains unresolved. Raising the unique-support threshold
+from two to five did not change these calls. This is one sample, not a cohort
+performance estimate; the prefilter also still needs its own sensitivity
+benchmark before aggregate recall claims are meaningful.
 
-```powershell
-python -m pytest
-python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
-```
+Use `python -m pipeline.benchmark --list positive` to inspect the available
+positive samples. `--list negative` and `--list all` are also supported.
+Multiple accessions can be supplied to `--accession`.
 
-Open `http://127.0.0.1:8000` and run challenge. One request uses one Daytona
-sandbox for both profiles, avoiding repeated setup.
+For this capture-sequencing dataset, ITDCarry disables getITD's amplicon-primer
+and duplicate-read filters, following the maintainer's guidance for
+hybrid-capture reads in [upstream issue #6](https://github.com/tjblaette/getitd/issues/6).
+It preserves the original R1/R2 direction from the paired FASTQs, and compares
+the documented two-unique-read threshold with a stricter five-read threshold.
+Other caller thresholds retain getITD 1.5.17 defaults and are recorded in each
+report.
 
-## Frontend handoff
+## Scope
 
-The teammate frontend only needs one request:
+This is a computational reproduction on an archived cohort. The reference
+fragment-analysis assay does not provide exact ITD sequences and may have
+different detection limits from sequencing. Results are not a clinical
+validation, diagnosis, or treatment recommendation. The reference calls, run
+list, and target sequence are transcribed from FiLT3r repository commit
+[`f9d7e47`](https://gitlab.univ-lille.fr/filt3r/filt3r/-/tree/f9d7e47beacb4679329123d4ada0e802322f000c), specifically its
+[reproducibility files](https://gitlab.univ-lille.fr/filt3r/filt3r/-/tree/f9d7e47beacb4679329123d4ada0e802322f000c/reproducibility),
+[real-data reference table](https://gitlab.univ-lille.fr/filt3r/filt3r/-/blob/f9d7e47beacb4679329123d4ada0e802322f000c/tests/real_data/genescan_sra_corrected.csv),
+and [target FASTA](https://gitlab.univ-lille.fr/filt3r/filt3r/-/blob/f9d7e47beacb4679329123d4ada0e802322f000c/data/flt3_exon14-15.fa).
 
-```http
-POST /api/v1/cases/AML-DEMO-001/handoff-tests
-Content-Type: application/json
+## Included caller
 
-{"fixture_id":"FLT3-ITD-DEMO-001","profiles":["compatible","changed"]}
-```
-
-Set `FRONTEND_ORIGIN` to the frontend URL. Display `verdict`, `runs`, and
-`limitations` from the JSON response. Never send Daytona or Neo4j credentials
-to the browser.
-
-## Evidence
-
-Each live run creates ignored `artifacts/<run-id>/` folders containing logs,
-raw caller output when present, timestamps, and sandbox identity. API exposes
-hashes and sandbox IDs without exposing service credentials.
-
-## Sources
-
-- [getITD repository](https://github.com/tjblaette/getitd)
-- [getITD publication](https://www.nature.com/articles/s41375-019-0483-z)
-- [Daytona Python SDK](https://github.com/daytona/clients/tree/main/sdk-python)
-- [Neo4j Python driver](https://neo4j.com/docs/python-manual/current/)
-
-
-## School presentation
-
-[Download the presentation package](presentation/ITDcarry-presentation.zip) · [Speaking script](presentation/PRESENTATION-SCRIPT.txt) · [40-second demo](presentation/ITDcarry-demo-40s.mp4)
-
-The package contains a click-controlled offline HTML presentation made with Remotion, a three-minute video backup, and actual local execution evidence. Download and extract the ZIP, then open `OPEN-PRESENTATION.html` in a browser. See [presentation instructions and scope](presentation/README.md).
+The `vendor/getitd/` directory contains the MIT-licensed getITD 1.5.17 core,
+pinned to commit `d5b80410bdf8dfe00474cd8b51fdf27c5ba0911b`. ITDCarry adds the
+public cohort data manifest and analysis runner; it does not modify the caller.

@@ -4,7 +4,12 @@ import csv
 from dataclasses import dataclass
 from pathlib import Path
 
-from backend.domain import ITD
+
+@dataclass(frozen=True)
+class ITD:
+    position: int
+    length_bp: int
+    sequence: str
 
 
 class GetITDParseError(RuntimeError):

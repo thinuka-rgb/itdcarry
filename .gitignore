@@ -7,9 +7,8 @@ __pycache__/
 .pytest_cache/
 *.pyc
 node_modules/
-artifacts/*
-!artifacts/.gitkeep
-work/
 .agents/
 skills-lock.json
 *_getitd/
+data/raw/
+results/

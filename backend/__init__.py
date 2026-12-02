@@ -1,2 +1,0 @@
-"""ITDCarry backend package."""
-
