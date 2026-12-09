@@ -230,6 +230,9 @@ def run_sample(accession: str, sample: dict[str, str], data_dir: Path, results_d
             sys.executable, str(CALLER),
             "-reference", str(caller_reference), "-anno", str(annotation),
             "-require_indel_free_primers", "False", "-min_read_copies", "1",
+            # Capture fragments come from either strand, so R1 is not always the
+            # reference sense; align both orientations (getITD issue #6).
+            "-infer_sense_from_alignment", "True",
             "-nkern", str(threads),
             "-filter_ins_unique_reads", str(threshold), "-filter_ins_vaf", "0.006",
             accession, str(filtered_dir / "R1.fastq.gz"), str(filtered_dir / "R2.fastq.gz"),
@@ -283,7 +286,7 @@ def run_sample(accession: str, sample: dict[str, str], data_dir: Path, results_d
         "caller_settings": {
             "require_indel_free_primers": False,
             "min_read_copies": 1,
-            "infer_sense_from_alignment": False,
+            "infer_sense_from_alignment": True,
             "filter_ins_vaf": 0.006,
             "threads": threads,
         },

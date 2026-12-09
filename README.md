@@ -48,13 +48,18 @@ The caller uses four workers by default; lower or raise this with `--threads`.
 ## First real-data result
 
 The first run, `SRR15006397`, retained 8,551 of 4,360,381 read pairs after
-the exact spaced-k-mer prefilter. getITD reported two 21 bp calls and one
-42 bp call at both support thresholds. The published fragment-analysis table
-reports a 21 bp ITD at ratio 0.74, so the expected length was recovered and
-the extra 42 bp call remains unresolved. Raising the unique-support threshold
-from two to five did not change these calls. This is one sample, not a cohort
-performance estimate; the prefilter also still needs its own sensitivity
-benchmark before aggregate recall claims are meaningful.
+the exact spaced-k-mer prefilter. With read-direction inference enabled, 13,600
+of 17,102 reads (80%) passed alignment, up from 6,682 (39%) when R1 was assumed
+to be in the reference direction. getITD reported two 21 bp calls and one 42 bp
+call at both support thresholds. The main 21 bp call (443 supporting reads,
+VAF 19.5%) is non-trailing; the second 21 bp call and the 42 bp call are
+trailing, meaning only part of the insert was sequenced. The published
+fragment-analysis table reports a 21 bp ITD at ratio 0.74, so the expected
+length was recovered and the extra 42 bp call remains unresolved. Without
+direction inference, the five-read threshold kept only the main 21 bp call.
+This is one sample, not a cohort performance estimate; the prefilter also still
+needs its own sensitivity benchmark before aggregate recall claims are
+meaningful.
 
 Use `python -m pipeline.benchmark --list positive` to inspect the available
 positive samples. `--list negative` and `--list all` are also supported.
@@ -63,7 +68,10 @@ Multiple accessions can be supplied to `--accession`.
 For this capture-sequencing dataset, ITDCarry disables getITD's amplicon-primer
 and duplicate-read filters, following the maintainer's guidance for
 hybrid-capture reads in [upstream issue #6](https://github.com/tjblaette/getitd/issues/6).
-It preserves the original R1/R2 direction from the paired FASTQs, and compares
+Because capture fragments can come from either DNA strand, it also lets getITD
+infer each read's direction by aligning it both ways and keeping the better
+alignment (`-infer_sense_from_alignment True`, as advised in the same issue),
+instead of assuming R1 is always in the reference direction. It compares
 the documented two-unique-read threshold with a stricter five-read threshold.
 Other caller thresholds retain getITD 1.5.17 defaults and are recorded in each
 report.
