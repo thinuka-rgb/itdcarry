@@ -16,8 +16,9 @@ ITD lengths and ratios; `flt3_exon14-15_GRCh38.fa` is the study's target
 reference sequence.
 
 The reference method reports ITD length and ratio, not complete ITD sequence.
-ITDCarry therefore measures length recovery against that reference and lists
-additional getITD calls separately. It cannot distinguish different ITDs of
+ITDCarry therefore measures length recovery against that reference, lists
+additional getITD calls separately, and checks each call's position and
+sequence against the bundled FLT3 reference (see below). It cannot distinguish different ITDs of
 the same length, claim exact sequence concordance, or classify every extra
 call as false positive. These archived
 human sequencing reads are downloaded on demand and must not be committed to
@@ -67,6 +68,47 @@ It preserves the original R1/R2 direction from the paired FASTQs, and compares
 the documented two-unique-read threshold with a stricter five-read threshold.
 Other caller thresholds retain getITD 1.5.17 defaults and are recorded in each
 report.
+
+## Position, sequence and ratio comparison
+
+Each `report.json` (schema version 2) now keeps what getITD reports about each
+call instead of only its length. These parts are implemented and unit-tested
+on ITDs constructed from the bundled reference; none has yet been run on the
+real cohort.
+
+- **Reference check per call.** `start` is the 1-based first base of the
+  wild-type tandem in the 670 bp reference (FLT3 coding orientation). The
+  report states whether the inserted sequence is an exact copy of that tandem,
+  the number of mismatches, and the range of starts
+  (`equivalent_start_leftmost` to `equivalent_start_rightmost_3prime`) that
+  produce the same mutant sequence. Calls that are not exact copies (external
+  bases, trailing ITDs) are flagged rather than dropped.
+- **Allele grouping.** Calls are grouped as one allele when they can produce
+  the same mutant sequence, so two equivalent placements of one ITD are no
+  longer counted as two ITDs. Labels read `dup21@287-291` (length, equivalent
+  start range).
+- **Threshold consistency.** Alleles found at two unique reads but lost at
+  five, and any allele that appears only at the stricter setting, are listed.
+- **Ratio comparison.** For each published allele the fragment-analysis ratio
+  (mutant:WT; the table has values above 1, so it is an allelic ratio, not a
+  fraction) is converted to a VAF equivalent, `AR / (1 + AR)`, and compared
+  with the summed getITD VAF of calls of that length, as a VAF difference and a
+  log2 fold change of allelic ratios. Same-length calls are summed because
+  fragment analysis cannot separate co-migrating ITDs. The nearest call length
+  is also reported. Exact length matching remains the default; a length
+  tolerance exists only as an explicit parameter.
+- **Truth-set matching.** `pipeline.matching.match_to_truth` matches calls to
+  sequence-resolved ITDs at three levels (same mutant allele; same length and
+  position within a tolerance; same length only), one-to-one, with
+  true-positive, false-negative and false-positive counts per level. It is
+  meant for simulated data, where the true sequence is known. The published
+  cohort has no sequence-level truth, so it cannot be used there.
+
+Not yet done: cohort-level aggregation of these fields (for example ratio
+correlation or Bland-Altman analysis across samples), a simulation that feeds
+`match_to_truth`, and any validated agreement threshold for VAF versus ratio.
+Capture VAF and PCR fragment-analysis ratio measure different things, so
+differences between them are reported, not judged.
 
 ## Scope
 
