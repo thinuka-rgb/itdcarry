@@ -18,6 +18,13 @@ from pathlib import Path
 import Bio
 import numpy
 import pandas
+from pipeline.matching import (
+    compare_profiles,
+    compare_with_fragment_analysis,
+    describe_calls,
+    group_alleles,
+    read_reference,
+)
 from pipeline.parse_getitd import parse_high_confidence_itds
 
 
@@ -222,7 +229,9 @@ def run_sample(accession: str, sample: dict[str, str], data_dir: Path, results_d
         for length, ratio in zip(expected_lengths, expected_ratios)
     ]
     expected_set = set(expected_lengths)
+    reference_sequence = read_reference(REFERENCE)
     profiles = {}
+    profile_calls = {}
     for threshold in (2, 5):
         caller_dir = sample_dir / "caller" / f"min-unique-{threshold}"
         caller_dir.mkdir(parents=True, exist_ok=True)
@@ -244,18 +253,18 @@ def run_sample(accession: str, sample: dict[str, str], data_dir: Path, results_d
             raise RuntimeError(f"Expected at most one high-confidence result file for {accession}")
         calls = parse_high_confidence_itds(caller_outputs[0]) if caller_outputs else []
         observed_lengths = {call.marker.length_bp for call in calls}
+        profile_calls[threshold] = calls
         profiles[str(threshold)] = {
             "minimum_unique_supporting_reads": threshold,
-            "calls": [
-                {"length_bp": call.marker.length_bp, "vaf_percent": call.vaf_percent,
-                 "unique_supporting_reads": call.unique_supporting_reads}
-                for call in calls
-            ],
+            "calls": describe_calls(reference_sequence, calls),
+            "distinct_alleles": group_alleles(reference_sequence, calls),
+            "fragment_analysis_comparison": compare_with_fragment_analysis(reference_sequence, expected, calls),
             "reference_lengths_recovered_bp": sorted(expected_set & observed_lengths),
             "reference_lengths_not_recovered_bp": sorted(expected_set - observed_lengths),
             "additional_getitd_lengths_bp": sorted(observed_lengths - expected_set),
         }
     report = {
+        "report_schema_version": 2,
         "completed_at_utc": datetime.now(UTC).isoformat(),
         "run_accession": accession,
         "reference_status": sample["fragment_analysis_status"],
@@ -268,6 +277,9 @@ def run_sample(accession: str, sample: dict[str, str], data_dir: Path, results_d
         "expected_lengths_lost_at_stricter_threshold_bp": sorted(
             set(profiles["2"]["reference_lengths_recovered_bp"])
             - set(profiles["5"]["reference_lengths_recovered_bp"])
+        ),
+        "allele_consistency_between_thresholds": compare_profiles(
+            reference_sequence, profile_calls[2], profile_calls[5]
         ),
         "prefilter": prefilter,
         "prefilter_sensitivity_note": "Pairs without an exact spaced 15-mer are excluded; the filter has not yet been independently sensitivity-benchmarked.",
@@ -289,6 +301,8 @@ def run_sample(accession: str, sample: dict[str, str], data_dir: Path, results_d
         },
         "fastq_md5": [item["md5"] for item in source_info],
         "interpretation_limit": "Unmatched calls are not classified as false positives; fragment analysis does not report exact ITD sequence.",
+        "coordinate_convention": "start/end are 1-based positions of the WT tandem copy in the bundled FLT3 exon 14-15 reference (coding orientation); equivalent_start_* give the range of starts that describe the same duplicated allele.",
+        "ratio_comparison_note": "Fragment-analysis ratio is mutant:WT peak area from PCR on genomic DNA; getITD VAF is supporting reads over reads covering the site in capture data. Calls of the reference length are summed because fragment analysis cannot separate co-migrating ITDs. The two measures are not expected to agree exactly and no agreement threshold has been validated.",
     }
     report_path = sample_dir / "report.json"
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

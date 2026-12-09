@@ -23,6 +23,35 @@ class DetectedITD:
     vaf_percent: float
     total_supporting_reads: int
     unique_supporting_reads: int
+    # Optional getITD columns; None when absent (e.g. minimal fixtures).
+    allelic_ratio: float | None = None
+    coverage: int | None = None
+    trailing: bool | None = None
+    external_bp: int | None = None
+    start_chr13_bp: int | None = None
+    end_chr13_bp: int | None = None
+
+
+def _optional(row: dict, key: str, convert):
+    value = row.get(key)
+    if value is None or value.strip() in {"", ".", "nan", "NaN", "None"}:
+        return None
+    return convert(value)
+
+
+def _bool(value: str) -> bool:
+    if value.strip() in {"True", "true", "1"}:
+        return True
+    if value.strip() in {"False", "false", "0"}:
+        return False
+    raise ValueError(f"not a boolean: {value!r}")
+
+
+def _int(value: str) -> int:
+    number = float(value)
+    if not number.is_integer():
+        raise ValueError(f"not an integer: {value!r}")
+    return int(number)
 
 
 def parse_high_confidence_itds(path: str | Path) -> list[DetectedITD]:
@@ -63,6 +92,12 @@ def parse_high_confidence_itds(path: str | Path) -> list[DetectedITD]:
                             vaf_percent=float(row["vaf"]),
                             total_supporting_reads=int(row["counts"]),
                             unique_supporting_reads=int(row["counts_unique_total"]),
+                            allelic_ratio=_optional(row, "ar", float),
+                            coverage=_optional(row, "coverage", _int),
+                            trailing=_optional(row, "trailing", _bool),
+                            external_bp=_optional(row, "external_bp", _int),
+                            start_chr13_bp=_optional(row, "start_chr13_bp", _int),
+                            end_chr13_bp=_optional(row, "end_chr13_bp", _int),
                         )
                     )
                 except (TypeError, ValueError) as exc:
