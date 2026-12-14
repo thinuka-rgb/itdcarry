@@ -4,31 +4,31 @@ name: Benchmark
 # 10 positive + 5 negative samples drawn with random.seed(2026) from data/public_benchmark/samples.tsv.
 on:
   workflow_dispatch:
+    inputs:
+      accessions:
+        description: Space-separated SRR accessions to run (default is the 15-sample seeded set)
+        default: "SRR15006444 SRR15006395 SRR15006545 SRR15006544 SRR15006506 SRR15006461 SRR15006453 SRR15195862 SRR15006418 SRR15006524 SRR15006514 SRR15006473 SRR15006496 SRR15006511 SRR15006411"
 
 jobs:
-  sample:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    outputs:
+      accessions: ${{ steps.list.outputs.accessions }}
+    steps:
+      - id: list
+        env:
+          ACCESSIONS: ${{ inputs.accessions }}
+        run: echo "accessions=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1].split()))' "$ACCESSIONS")" >> "$GITHUB_OUTPUT"
+
+  sample:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 3
       matrix:
-        accession:
-          - SRR15006444
-          - SRR15006395
-          - SRR15006545
-          - SRR15006544
-          - SRR15006506
-          - SRR15006461
-          - SRR15006453
-          - SRR15195862
-          - SRR15006418
-          - SRR15006524
-          - SRR15006514
-          - SRR15006473
-          - SRR15006496
-          - SRR15006511
-          - SRR15006411
+        accession: ${{ fromJSON(needs.plan.outputs.accessions) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
