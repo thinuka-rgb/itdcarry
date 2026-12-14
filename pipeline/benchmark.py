@@ -31,6 +31,7 @@ RUN_RE = re.compile(r"SRR\d+\Z")
 ENA_API = "https://www.ebi.ac.uk/ena/portal/api/filereport"
 ENA_ATTEMPTS = 6
 DOWNLOAD_ATTEMPTS = 20
+MD5_ATTEMPTS = 3
 
 
 def load_samples() -> dict[str, dict[str, str]]:
@@ -108,17 +109,22 @@ def download_fastqs(accession: str, data_dir: Path) -> tuple[list[Path], list[di
                        "--retry-all-errors", "--connect-timeout", "30", "--speed-limit", "1000",
                        "--speed-time", "120", "--progress-bar", "--output", str(partial), info["url"]]
             # ENA drops long transfers; keep resuming the same .part file instead of failing the sample.
-            for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
-                if subprocess.run(command, check=False).returncode == 0:
+            # A resumed file can still be corrupt, so a checksum mismatch discards it and starts over.
+            for fresh in range(1, MD5_ATTEMPTS + 1):
+                for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+                    if subprocess.run(command, check=False).returncode == 0:
+                        break
+                    if attempt == DOWNLOAD_ATTEMPTS:
+                        raise RuntimeError(f"Download of {target.name} failed after {DOWNLOAD_ATTEMPTS} attempts")
+                    wait = min(15 * attempt, 120)
+                    print(f"Download attempt {attempt} for {target.name} failed; resuming in {wait}s", file=sys.stderr, flush=True)
+                    time.sleep(wait)
+                if md5(partial) == info["md5"]:
                     break
-                if attempt == DOWNLOAD_ATTEMPTS:
-                    raise RuntimeError(f"Download of {target.name} failed after {DOWNLOAD_ATTEMPTS} attempts")
-                wait = min(15 * attempt, 120)
-                print(f"Download attempt {attempt} for {target.name} failed; resuming in {wait}s", file=sys.stderr, flush=True)
-                time.sleep(wait)
-            if md5(partial) != info["md5"]:
                 partial.unlink(missing_ok=True)
-                raise RuntimeError(f"MD5 verification failed for {target.name}")
+                if fresh == MD5_ATTEMPTS:
+                    raise RuntimeError(f"MD5 verification failed for {target.name} after {MD5_ATTEMPTS} fresh downloads")
+                print(f"MD5 mismatch for {target.name}; discarding and downloading again", file=sys.stderr, flush=True)
             partial.replace(target)
         local_files.append(target)
     return local_files, remote_files
