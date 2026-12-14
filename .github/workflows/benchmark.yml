@@ -1,0 +1,66 @@
+name: Benchmark
+
+# Manual run: downloads public FLT3 capture reads from ENA, one sample per job.
+# 10 positive + 5 negative samples drawn with random.seed(2026) from data/public_benchmark/samples.tsv.
+on:
+  workflow_dispatch:
+
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        accession:
+          - SRR15006444
+          - SRR15006395
+          - SRR15006545
+          - SRR15006544
+          - SRR15006506
+          - SRR15006461
+          - SRR15006453
+          - SRR15195862
+          - SRR15006418
+          - SRR15006524
+          - SRR15006514
+          - SRR15006473
+          - SRR15006496
+          - SRR15006511
+          - SRR15006411
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - run: python -m pipeline.benchmark --accession ${{ matrix.accession }} --threads 4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-${{ matrix.accession }}
+          path: |
+            results/real_benchmark/${{ matrix.accession }}/report.json
+            results/real_benchmark/${{ matrix.accession }}/*.log
+          if-no-files-found: ignore
+
+  summary:
+    needs: sample
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: report-*
+          path: reports
+      - run: python -m pipeline.summarize reports | tee summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-summary
+          path: summary.md
