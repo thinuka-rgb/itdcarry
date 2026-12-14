@@ -9,6 +9,8 @@ import re
 import shutil
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
@@ -27,6 +29,7 @@ REFERENCE = ROOT / "data" / "public_benchmark" / "flt3_exon14-15_GRCh38.fa"
 CALLER = ROOT / "vendor" / "getitd" / "getitd.py"
 RUN_RE = re.compile(r"SRR\d+\Z")
 ENA_API = "https://www.ebi.ac.uk/ena/portal/api/filereport"
+ENA_ATTEMPTS = 6
 
 
 def load_samples() -> dict[str, dict[str, str]]:
@@ -61,8 +64,17 @@ def ena_fastqs(accession: str) -> list[dict[str, str]]:
         }
     )
     request = urllib.request.Request(f"{ENA_API}?{query}", headers={"User-Agent": "ITDCarry/0.2"})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        rows = list(csv.DictReader(response.read().decode("utf-8").splitlines(), delimiter="\t"))
+    for attempt in range(1, ENA_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                rows = list(csv.DictReader(response.read().decode("utf-8").splitlines(), delimiter="\t"))
+            break
+        except (OSError, urllib.error.URLError) as exc:  # TimeoutError and HTTP errors are OSErrors
+            if attempt == ENA_ATTEMPTS:
+                raise RuntimeError(f"ENA lookup for {accession} failed after {ENA_ATTEMPTS} attempts: {exc}") from exc
+            wait = 15 * 2 ** (attempt - 1)
+            print(f"ENA lookup attempt {attempt} failed ({exc}); retrying in {wait}s", file=sys.stderr, flush=True)
+            time.sleep(wait)
     if len(rows) != 1 or rows[0].get("library_layout") != "PAIRED":
         raise RuntimeError(f"ENA did not return one paired-end run for {accession}")
 
