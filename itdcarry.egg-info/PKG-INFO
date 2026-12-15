@@ -1,0 +1,10 @@
+Metadata-Version: 2.4
+Name: itdcarry
+Version: 0.1.0
+Summary: Reproducible analysis of public FLT3-ITD sequencing data
+Requires-Python: <3.15,>=3.11
+Requires-Dist: biopython<2,>=1.83
+Requires-Dist: numpy<3,>=1.26
+Requires-Dist: pandas<4,>=2.2
+Provides-Extra: dev
+Requires-Dist: pytest<10,>=8; extra == "dev"

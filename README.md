@@ -1,9 +1,15 @@
 # ITDCarry
 
 ITDCarry runs getITD on public FLT3 sequencing reads and compares detected ITD
-lengths with the fragment-analysis calls published for each sample. It is now a
-local, reproducible analysis workflow; no web service or cloud account is
-required.
+lengths with the fragment-analysis calls published for each sample. It runs
+locally or on GitHub Actions; no web service or cloud account is required.
+
+**Current status:** a 15-sample pilot on a public AML cohort. getITD 1.5.17
+recovered 8 of 10 published ITD lengths at its default read-support threshold
+(7 of 10 at a stricter one) and made no calls in the 5 fragment-analysis
+negatives. This is a length-only pilot, not a validation; see
+[Results](#results-15-sample-pilot-15-december-2026) and
+[Limitations](#limitations).
 
 ## Public benchmark
 
@@ -23,50 +29,117 @@ call as false positive. These archived
 human sequencing reads are downloaded on demand and must not be committed to
 the repository.
 
+## What is implemented
+
+- `pipeline/benchmark.py` downloads one or more cohort samples from ENA, checks
+  the published MD5 checksums, keeps read pairs that share an exact spaced
+  15-mer with the FLT3 reference, and runs the vendored getITD 1.5.17 twice on
+  the same reads: minimum 2 unique supporting reads (getITD default) and
+  minimum 5.
+- Each sample gets a `report.json` (schema 2) with every call's length, start
+  and end in the reference window, trailing flag, inserted sequence, chr13
+  coordinates, VAF and read support, plus the caller settings, caller commit,
+  reference checksum and FASTQ checksums.
+- A published length counts as recovered when getITD reports a call of exactly
+  that length in the same sample. Calls at other lengths are listed, not
+  scored.
+- Trailing calls that start at reference base 1 are excluded as
+  reference-boundary artifacts and listed separately (see below).
+- For capture reads, getITD's amplicon-primer and duplicate-read filters are
+  disabled, following the maintainer's guidance in
+  [upstream issue #6](https://github.com/tjblaette/getitd/issues/6). Read
+  direction is taken from the R1/R2 files. Other caller thresholds keep the
+  getITD 1.5.17 defaults and are recorded in each report.
+- `pipeline/summarize.py` turns a folder of reports into a Markdown summary;
+  `pipeline/viewer.py` turns it into a single static HTML results page.
+- `.github/workflows/benchmark.yml` runs a chosen set of samples on GitHub
+  Actions, one job per sample, and publishes the summary.
+
+## Proposed, not implemented
+
+These are planned and are not in the code yet: matching by position and
+sequence (data is now stored but unused), tolerance matching (for example
+±3 bp) with one-to-one allele assignment, sensitivity and specificity with
+confidence intervals on the full cohort, comparison of getITD VAF with the
+fragment-analysis ratio, a measured sensitivity for the read prefilter,
+`infer_sense_from_alignment = True` for capture reads (tested on one sample on
+a side branch only), and a separate synthetic-read benchmark with known
+insertions.
+
 ## Run an analysis
 
-Python 3.11–3.14 and `curl` are required. Install the small Python dependency
-set and run one sample from the published cohort:
+### Locally
 
-```powershell
+Python 3.11–3.14 and `curl` are required.
+
+```bash
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e .
-python -m pipeline.benchmark --accession SRR15006397
+source .venv/bin/activate          # Windows: .\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+pytest                              # unit tests, no downloads
+python -m pipeline.benchmark --list positive
+python -m pipeline.benchmark --accession SRR15006397 --threads 4
 ```
 
-That sample has a published 21 bp reference ITD. The command downloads its
-paired FASTQs from ENA, verifies the published MD5 checksums, streams the reads
-to retain pairs with a matching FLT3 reference k-mer, runs the vendored getITD
-1.5.17 caller twice on the same read pairs (minimum two versus five unique
-supporting reads), and writes a JSON report plus raw caller logs under
-`results/real_benchmark/`. Raw downloads live under `data/raw/`; both locations
-are ignored by Git.
+Each run downloads that sample's paired FASTQs (several hundred MB), so expect
+minutes per sample. Raw reads go to `data/raw/` and reports to
+`results/real_benchmark/<accession>/report.json`; both are ignored by Git and
+the archived human reads must not be committed. Several accessions can be
+given to `--accession`.
 
-The caller uses four workers by default; lower or raise this with `--threads`.
+Summarize and view any folder of reports:
 
-## First real-data result
+```bash
+python -m pipeline.summarize results/real_benchmark > summary.md
+python -m pipeline.viewer results/real_benchmark results.html
+```
 
-The first run, `SRR15006397`, retained 8,551 of 4,360,381 read pairs after
-the exact spaced-k-mer prefilter. getITD reported two 21 bp calls and one
-42 bp call at both support thresholds. The published fragment-analysis table
-reports a 21 bp ITD at ratio 0.74, so the expected length was recovered. The
-extra 42 bp call was later traced to a reference-boundary artifact (see below). Raising the unique-support threshold
-from two to five did not change these calls. This is one sample, not a cohort
-performance estimate; the prefilter also still needs its own sensitivity
-benchmark before aggregate recall claims are meaningful.
+### On GitHub Actions
 
-Use `python -m pipeline.benchmark --list positive` to inspect the available
-positive samples. `--list negative` and `--list all` are also supported.
-Multiple accessions can be supplied to `--accession`.
+Open **Actions → Benchmark → Run workflow**. The default input is the
+15-sample set below (10 positive and 5 negative samples drawn with
+`random.seed(2026)` from `samples.tsv`); any space-separated SRR list can be
+given instead. Each sample runs as its own job (three at a time) and uploads
+its full output as an artifact named `report-<accession>`. A final job writes
+the cohort summary to the run page and uploads it as `benchmark-summary`.
 
-For this capture-sequencing dataset, ITDCarry disables getITD's amplicon-primer
-and duplicate-read filters, following the maintainer's guidance for
-hybrid-capture reads in [upstream issue #6](https://github.com/tjblaette/getitd/issues/6).
-It preserves the original R1/R2 direction from the paired FASTQs, and compares
-the documented two-unique-read threshold with a stricter five-read threshold.
-Other caller thresholds retain getITD 1.5.17 defaults and are recorded in each
-report.
+## Results: 15-sample pilot (15 December 2026)
+
+Run: GitHub Actions run 49475713184 on commit 0bbbfae (the reference-boundary
+fix, merged to main as 38bcbbd), getITD 1.5.17. The 15 reports are committed in
+[`docs/results/2026-12-15/reports/`](docs/results/2026-12-15/reports/), the
+generated summary in
+[`docs/results/2026-12-15/summary.md`](docs/results/2026-12-15/summary.md), and a
+static results page in
+[`docs/results/2026-12-15/index.html`](docs/results/2026-12-15/index.html)
+(download and open in a browser; no server needed).
+
+| Sample | Fragment analysis | Published length (ratio) | Min 2 unique reads | Min 5 unique reads |
+|---|---|---|---|---|
+| SRR15006395 | positive | 21 (0.012) | found 21; also 6 bp | found 21 |
+| SRR15006444 | positive | 27 (0.78) | found 27 | found 27 |
+| SRR15006453 | positive | 192 (0.14) | missed | missed |
+| SRR15006461 | positive | 48 (0.16) | found 48 | found 48 |
+| SRR15006506 | positive | 21 (0.48) | found 21 | found 21 |
+| SRR15006524 | positive | 78 (0.42) | found 78 | found 78 |
+| SRR15006544 | positive | 90 (0.05); 210 (0.01) | found 90, missed 210 | missed both |
+| SRR15006545 | positive | 63 (0.06) | found 63 | found 63 |
+| SRR15195862 | positive | 21 (2.87) | found 21 | found 21 |
+| SRR15006418 | positive | -3 (0.35) | not scored | not scored |
+| SRR15006411, SRR15006473, SRR15006496, SRR15006511, SRR15006514 | negative | none | no call | no call |
+
+| | Min 2 unique reads | Min 5 unique reads |
+|---|---|---|
+| Published lengths recovered (exact length) | 8 / 10 | 7 / 10 |
+| Scored positives with every published length recovered | 7 / 9 | 7 / 9 |
+| Negatives with any kept call | 0 / 5 | 0 / 5 |
+| Samples with an excluded boundary call | 15 / 15 (33 and 42 bp) | 12 / 15 (42 bp) |
+
+SRR15006418 is published as -3, which is not a duplication length, so it is
+not scored. The 6 bp call in SRR15006395 (0.2% VAF, 2 unique reads, minimum 2
+only) is not explained and is not classified as a false positive. Ratios are
+the published fragment-analysis mutant-to-wild-type ratios and are shown for
+context only; they were not compared with getITD's VAF.
 
 ## Reference-boundary calls
 
@@ -87,12 +160,37 @@ window edge, so it would move the problem rather than remove it. Each call in
 sequence and getITD's chr13 coordinates, so such calls can be checked later
 without the full caller output.
 
-## Scope
+## Limitations
 
-This is a computational reproduction on an archived cohort. The reference
-fragment-analysis assay does not provide exact ITD sequences and may have
-different detection limits from sequencing. Results are not a clinical
-validation, diagnosis, or treatment recommendation. The reference calls, run
+- **Pilot size.** 15 of 185 cohort samples (10 alleles scored). This is far too
+  few to estimate sensitivity or specificity, and no confidence intervals are
+  reported.
+- **Length only.** The reference method gives length and ratio, not sequence.
+  An exact-length match does not prove the same duplication, and two different
+  ITDs of the same length cannot be told apart. Position and sequence are
+  stored but not used for matching.
+- **Unexplained misses.** 192 bp (SRR15006453) and 210 bp (SRR15006544) are
+  missed at both thresholds, and 90 bp (SRR15006544) is missed at minimum 5.
+  The causes have not been established; ITDs that are long relative to the read
+  length are one hypothesis that has not been tested.
+- **Unexplained extra call.** The 6 bp call in SRR15006395 is not explained.
+  Extra calls are not counted as false positives, because fragment analysis
+  may miss what sequencing finds and vice versa.
+- **First-version artifact.** The first version reported a 42 bp ITD in all 15
+  samples, including every negative; the exclusion rule above fixes it. Only
+  the 5' edge of the reference window was examined; the 3' edge has not been
+  checked for a similar effect.
+- **Untested components.** The read prefilter's sensitivity has not been
+  measured. `infer_sense_from_alignment` is still `False` on main, although the
+  getITD maintainer recommends `True` for capture reads.
+- **Not clinical.** This is a computational reproduction on an archived research
+  cohort. It is not a clinical validation, diagnosis or treatment
+  recommendation, and it has none of the analytical validation a clinical
+  assay requires.
+
+## Data sources
+
+The reference calls, run
 list, and target sequence are transcribed from FiLT3r repository commit
 [`f9d7e47`](https://gitlab.univ-lille.fr/filt3r/filt3r/-/tree/f9d7e47beacb4679329123d4ada0e802322f000c), specifically its
 [reproducibility files](https://gitlab.univ-lille.fr/filt3r/filt3r/-/tree/f9d7e47beacb4679329123d4ada0e802322f000c/reproducibility),
