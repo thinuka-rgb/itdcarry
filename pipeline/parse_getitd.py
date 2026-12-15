@@ -23,6 +23,42 @@ class DetectedITD:
     vaf_percent: float
     total_supporting_reads: int
     unique_supporting_reads: int
+    # Optional getITD columns (absent from minimal fixtures): None when not reported.
+    trailing: bool | None = None
+    start_chr13_bp: int | None = None
+    end_chr13_bp: int | None = None
+    insertion_site_chr13_bp: int | None = None
+
+    @property
+    def end_position(self) -> int:
+        return self.marker.position + self.marker.length_bp - 1
+
+
+def _optional_int(value: str | None) -> int | None:
+    if value is None or value in ("", "."):
+        return None
+    return int(value)
+
+
+def _optional_bool(value: str | None) -> bool | None:
+    if value is None or value == "":
+        return None
+    if value in ("True", "False"):
+        return value == "True"
+    raise ValueError(f"not a boolean: {value!r}")
+
+
+def is_reference_boundary_artifact(call: DetectedITD) -> bool:
+    """True for a trailing call whose duplicated segment starts at reference base 1.
+
+    Capture reads extend past the 5' edge of the reference window. getITD treats
+    the overhang as a trailing insert at base 1 and sizes it by a downstream
+    look-alike, which produced a 42 bp call in every sample of the first 15-sample
+    run. A call that both touches the window edge and is trailing cannot be told
+    apart from that overhang, so it is excluded and reported separately. Length is
+    deliberately not part of the rule.
+    """
+    return call.trailing is True and call.marker.position == 1
 
 
 def parse_high_confidence_itds(path: str | Path) -> list[DetectedITD]:
@@ -63,6 +99,10 @@ def parse_high_confidence_itds(path: str | Path) -> list[DetectedITD]:
                             vaf_percent=float(row["vaf"]),
                             total_supporting_reads=int(row["counts"]),
                             unique_supporting_reads=int(row["counts_unique_total"]),
+                            trailing=_optional_bool(row.get("trailing")),
+                            start_chr13_bp=_optional_int(row.get("start_chr13_bp")),
+                            end_chr13_bp=_optional_int(row.get("end_chr13_bp")),
+                            insertion_site_chr13_bp=_optional_int(row.get("insertion_site_chr13_bp")),
                         )
                     )
                 except (TypeError, ValueError) as exc:

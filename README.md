@@ -50,8 +50,8 @@ The caller uses four workers by default; lower or raise this with `--threads`.
 The first run, `SRR15006397`, retained 8,551 of 4,360,381 read pairs after
 the exact spaced-k-mer prefilter. getITD reported two 21 bp calls and one
 42 bp call at both support thresholds. The published fragment-analysis table
-reports a 21 bp ITD at ratio 0.74, so the expected length was recovered and
-the extra 42 bp call remains unresolved. Raising the unique-support threshold
+reports a 21 bp ITD at ratio 0.74, so the expected length was recovered. The
+extra 42 bp call was later traced to a reference-boundary artifact (see below). Raising the unique-support threshold
 from two to five did not change these calls. This is one sample, not a cohort
 performance estimate; the prefilter also still needs its own sensitivity
 benchmark before aggregate recall claims are meaningful.
@@ -67,6 +67,25 @@ It preserves the original R1/R2 direction from the paired FASTQs, and compares
 the documented two-unique-read threshold with a stricter five-read threshold.
 Other caller thresholds retain getITD 1.5.17 defaults and are recorded in each
 report.
+
+## Reference-boundary calls
+
+The first version of this pipeline reported a 42 bp ITD in every sample of a
+15-sample run, including all five fragment-analysis negatives. That call was an
+artifact of the reference window, not a duplication: capture reads extend past
+the 5' edge of the 670 bp reference, getITD treats the overhang as a trailing
+insert starting at reference base 1, and sizes it from a look-alike sequence
+42 bp downstream. The overhanging sequence matches GRCh38 immediately upstream
+of the window (chr13:28034430 onward, minus strand).
+
+Reports now exclude calls that getITD marks as trailing **and** that start at
+reference base 1, and list them under `excluded_reference_boundary_calls`. No
+call is excluded by length, so a real 42 bp ITD elsewhere in the window is still
+scored. Widening the reference was not chosen because capture reads overhang any
+window edge, so it would move the problem rather than remove it. Each call in
+`report.json` now records its amplicon start and end, trailing flag, inserted
+sequence and getITD's chr13 coordinates, so such calls can be checked later
+without the full caller output.
 
 ## Scope
 

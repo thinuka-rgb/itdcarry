@@ -20,7 +20,7 @@ from pathlib import Path
 import Bio
 import numpy
 import pandas
-from pipeline.parse_getitd import parse_high_confidence_itds
+from pipeline.parse_getitd import DetectedITD, is_reference_boundary_artifact, parse_high_confidence_itds
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -209,6 +209,22 @@ def prefilter_pairs(
     return counts
 
 
+def call_record(call: DetectedITD) -> dict:
+    return {
+        "length_bp": call.marker.length_bp,
+        "start_amplicon_bp": call.marker.position,
+        "end_amplicon_bp": call.end_position,
+        "sequence": call.marker.sequence,
+        "trailing": call.trailing,
+        "start_chr13_bp": call.start_chr13_bp,
+        "end_chr13_bp": call.end_chr13_bp,
+        "insertion_site_chr13_bp": call.insertion_site_chr13_bp,
+        "vaf_percent": call.vaf_percent,
+        "total_supporting_reads": call.total_supporting_reads,
+        "unique_supporting_reads": call.unique_supporting_reads,
+    }
+
+
 def write_annotation(path: Path, caller_reference: Path) -> None:
     lines = REFERENCE.read_text(encoding="ascii").splitlines()
     header, sequence = lines[0], "".join(lines[1:])
@@ -267,15 +283,14 @@ def run_sample(accession: str, sample: dict[str, str], data_dir: Path, results_d
         caller_outputs = list((caller_dir / f"{accession}_getitd").glob("itds_*_hc.tsv"))
         if len(caller_outputs) > 1:
             raise RuntimeError(f"Expected at most one high-confidence result file for {accession}")
-        calls = parse_high_confidence_itds(caller_outputs[0]) if caller_outputs else []
+        all_calls = parse_high_confidence_itds(caller_outputs[0]) if caller_outputs else []
+        excluded = [call for call in all_calls if is_reference_boundary_artifact(call)]
+        calls = [call for call in all_calls if not is_reference_boundary_artifact(call)]
         observed_lengths = {call.marker.length_bp for call in calls}
         profiles[str(threshold)] = {
             "minimum_unique_supporting_reads": threshold,
-            "calls": [
-                {"length_bp": call.marker.length_bp, "vaf_percent": call.vaf_percent,
-                 "unique_supporting_reads": call.unique_supporting_reads}
-                for call in calls
-            ],
+            "calls": [call_record(call) for call in calls],
+            "excluded_reference_boundary_calls": [call_record(call) for call in excluded],
             "reference_lengths_recovered_bp": sorted(expected_set & observed_lengths),
             "reference_lengths_not_recovered_bp": sorted(expected_set - observed_lengths),
             "additional_getitd_lengths_bp": sorted(observed_lengths - expected_set),
@@ -294,6 +309,9 @@ def run_sample(accession: str, sample: dict[str, str], data_dir: Path, results_d
             set(profiles["2"]["reference_lengths_recovered_bp"])
             - set(profiles["5"]["reference_lengths_recovered_bp"])
         ),
+        "call_exclusion_rule": "Calls that getITD marks trailing and that start at reference base 1 (the 5' edge "
+        "of the reference window) are excluded as reference-boundary artifacts and listed under "
+        "excluded_reference_boundary_calls. No call is excluded by length.",
         "prefilter": prefilter,
         "prefilter_sensitivity_note": "Pairs without an exact spaced 15-mer are excluded; the filter has not yet been independently sensitivity-benchmarked.",
         "caller": "getITD 1.5.17",
@@ -313,6 +331,7 @@ def run_sample(accession: str, sample: dict[str, str], data_dir: Path, results_d
             "threads": threads,
         },
         "fastq_md5": [item["md5"] for item in source_info],
+        "report_schema": 2,
         "interpretation_limit": "Unmatched calls are not classified as false positives; fragment analysis does not report exact ITD sequence.",
     }
     report_path = sample_dir / "report.json"
