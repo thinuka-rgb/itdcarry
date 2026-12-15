@@ -41,9 +41,7 @@ jobs:
         if: always()
         with:
           name: report-${{ matrix.accession }}
-          path: |
-            results/real_benchmark/${{ matrix.accession }}/report.json
-            results/real_benchmark/${{ matrix.accession }}/*.log
+          path: results/real_benchmark/${{ matrix.accession }}
           if-no-files-found: ignore
 
   summary:
