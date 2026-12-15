@@ -3,7 +3,7 @@ from pathlib import Path
 
 from pipeline.viewer import build, stats
 
-REPORTS = sorted(Path(__file__).parents[1].glob("docs/results/2026-12-15/reports/*/report.json"))
+REPORTS = sorted(Path(__file__).parents[1].glob("docs/pilot-2026-12-15/reports/*/report.json"))
 
 
 def load():

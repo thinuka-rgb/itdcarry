@@ -107,11 +107,11 @@ the cohort summary to the run page and uploads it as `benchmark-summary`.
 
 Run: GitHub Actions run 49475713184 on commit 0bbbfae (the reference-boundary
 fix, merged to main as 38bcbbd), getITD 1.5.17. The 15 reports are committed in
-[`docs/results/2026-12-15/reports/`](docs/results/2026-12-15/reports/), the
+[`docs/pilot-2026-12-15/reports/`](docs/pilot-2026-12-15/reports/), the
 generated summary in
-[`docs/results/2026-12-15/summary.md`](docs/results/2026-12-15/summary.md), and a
+[`docs/pilot-2026-12-15/summary.md`](docs/pilot-2026-12-15/summary.md), and a
 static results page in
-[`docs/results/2026-12-15/index.html`](docs/results/2026-12-15/index.html)
+[`docs/pilot-2026-12-15/index.html`](docs/pilot-2026-12-15/index.html)
 (download and open in a browser; no server needed).
 
 | Sample | Fragment analysis | Published length (ratio) | Min 2 unique reads | Min 5 unique reads |

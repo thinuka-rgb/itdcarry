@@ -1,0 +1,84 @@
+{
+  "completed_at_utc": "2026-12-15T08:16:56.535446+00:00",
+  "run_accession": "SRR15006473",
+  "reference_status": "negative",
+  "reference_method": "fragment analysis; length and ratio only",
+  "reference_calls": [],
+  "getitd_profiles": {
+    "default_unique_support_threshold": {
+      "minimum_unique_supporting_reads": 2,
+      "calls": [],
+      "excluded_reference_boundary_calls": [
+        {
+          "length_bp": 42,
+          "start_amplicon_bp": 1,
+          "end_amplicon_bp": 42,
+          "sequence": "ATCGCT",
+          "trailing": true,
+          "start_chr13_bp": 28034429,
+          "end_chr13_bp": 28034388,
+          "insertion_site_chr13_bp": 28034387,
+          "vaf_percent": 38.492,
+          "total_supporting_reads": 97,
+          "unique_supporting_reads": 20
+        }
+      ],
+      "reference_lengths_recovered_bp": [],
+      "reference_lengths_not_recovered_bp": [],
+      "additional_getitd_lengths_bp": []
+    },
+    "stricter_unique_support_threshold": {
+      "minimum_unique_supporting_reads": 5,
+      "calls": [],
+      "excluded_reference_boundary_calls": [
+        {
+          "length_bp": 42,
+          "start_amplicon_bp": 1,
+          "end_amplicon_bp": 42,
+          "sequence": "ATCGCT",
+          "trailing": true,
+          "start_chr13_bp": 28034429,
+          "end_chr13_bp": 28034388,
+          "insertion_site_chr13_bp": 28034387,
+          "vaf_percent": 38.492,
+          "total_supporting_reads": 97,
+          "unique_supporting_reads": 20
+        }
+      ],
+      "reference_lengths_recovered_bp": [],
+      "reference_lengths_not_recovered_bp": [],
+      "additional_getitd_lengths_bp": []
+    }
+  },
+  "expected_lengths_lost_at_stricter_threshold_bp": [],
+  "call_exclusion_rule": "Calls that getITD marks trailing and that start at reference base 1 (the 5' edge of the reference window) are excluded as reference-boundary artifacts and listed under excluded_reference_boundary_calls. No call is excluded by length.",
+  "prefilter": {
+    "read_pairs_total": 4589231,
+    "read_pairs_retained": 8817,
+    "kmer_size": 15,
+    "reference_seed_spacing": 15
+  },
+  "prefilter_sensitivity_note": "Pairs without an exact spaced 15-mer are excluded; the filter has not yet been independently sensitivity-benchmarked.",
+  "caller": "getITD 1.5.17",
+  "caller_commit": "d5b80410bdf8dfe00474cd8b51fdf27c5ba0911b",
+  "reference_sha256": "e50c213b554e9d7ce1110ff2b1ab21542fa72f298a81627860c69ecedcaeaf60",
+  "runtime": {
+    "python": "3.12.16",
+    "biopython": "1.88",
+    "numpy": "2.5.5",
+    "pandas": "3.1.2"
+  },
+  "caller_settings": {
+    "require_indel_free_primers": false,
+    "min_read_copies": 1,
+    "infer_sense_from_alignment": false,
+    "filter_ins_vaf": 0.006,
+    "threads": 4
+  },
+  "fastq_md5": [
+    "89b9eeee82c2397c53396f174031c38d",
+    "6524b1bf0b6c52278fe6757955d1b6ae"
+  ],
+  "report_schema": 2,
+  "interpretation_limit": "Unmatched calls are not classified as false positives; fragment analysis does not report exact ITD sequence."
+}
