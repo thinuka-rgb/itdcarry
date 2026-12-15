@@ -12,3 +12,4 @@ skills-lock.json
 *_getitd/
 data/raw/
 results/
+*.egg-info/
