@@ -41,6 +41,13 @@ def summarize(reports: list[dict]) -> str:
     for threshold, key in PROFILES.items():
         calls = [len(r["getitd_profiles"][key]["calls"]) for r in neg]
         lines.append(f"| {threshold} | {sum(c > 0 for c in calls)}/{len(neg)} | {sum(calls)} |")
+    lines += ["", "## Excluded reference-boundary calls", "",
+              "Trailing calls starting at reference base 1 are excluded before scoring (see call_exclusion_rule in each report).", "",
+              "| min unique reads | samples with an excluded call | excluded lengths (bp) |", "|---|---|---|"]
+    for threshold, key in PROFILES.items():
+        excluded = [r["getitd_profiles"][key].get("excluded_reference_boundary_calls", []) for r in reports]
+        lengths = sorted({c["length_bp"] for calls in excluded for c in calls})
+        lines.append(f"| {threshold} | {sum(bool(c) for c in excluded)}/{len(reports)} | {';'.join(map(str, lengths)) or '-'} |")
     lines += ["", "## Per sample (min 2 unique reads)", "",
               "| sample | reference | recovered | not recovered | additional getITD lengths | pairs kept |", "|---|---|---|---|---|---|"]
     for r in sorted(reports, key=lambda r: (r["reference_status"], r["run_accession"])):
