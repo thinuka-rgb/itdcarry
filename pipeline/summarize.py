@@ -7,6 +7,22 @@ from pathlib import Path
 PROFILES = {"2": "default_unique_support_threshold", "5": "stricter_unique_support_threshold"}
 
 
+def trailing_only(reports: list[dict]) -> list[tuple[str, int, str, int]]:
+    """Recovered lengths whose matching calls are all trailing (partial insert, length estimated by getITD).
+
+    Returns (accession, length_bp, threshold, longest inserted sequence seen in bp).
+    """
+    rows = []
+    for r in reports:
+        for threshold, key in PROFILES.items():
+            p = r["getitd_profiles"][key]
+            for length in p["reference_lengths_recovered_bp"]:
+                matches = [c for c in p["calls"] if c["length_bp"] == length]
+                if matches and all(c.get("trailing") for c in matches):
+                    rows.append((r["run_accession"], length, threshold, max(len(c.get("sequence", "")) for c in matches)))
+    return sorted(rows, key=lambda row: (row[1], row[0], row[2]))
+
+
 def summarize(reports: list[dict]) -> str:
     # Reference lengths <= 0 (e.g. a published deletion) cannot be ITD lengths: reported, not scored.
     pos = [r for r in reports if r["reference_status"] == "positive"]
@@ -36,6 +52,12 @@ def summarize(reports: list[dict]) -> str:
         lines.append(f"| {threshold} | {found}/{total}{pct} | {full}/{len(scored)} | {any_call}/{len(scored)} |")
     if skipped:
         lines += ["", f"Not scored (non-positive published length): {', '.join(skipped)}."]
+    partial = trailing_only(reports)
+    if partial:
+        lines += ["", "Recovered only by trailing calls (getITD saw part of the insert and estimated the full length; "
+                  "the stored sequence is partial):", "",
+                  "| sample | length (bp) | min unique reads | insert bases seen |", "|---|---|---|---|"]
+        lines += [f"| {acc} | {length} | {t} | {seen} |" for acc, length, t, seen in partial]
     lines += ["", "## Negatives: getITD calls in samples with no fragment-analysis call", "",
               "| min unique reads | samples with any call | total calls |", "|---|---|---|"]
     for threshold, key in PROFILES.items():

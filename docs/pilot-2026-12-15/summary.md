@@ -11,6 +11,16 @@
 
 Not scored (non-positive published length): SRR15006418.
 
+Recovered only by trailing calls (getITD saw part of the insert and estimated the full length; the stored sequence is partial):
+
+| sample | length (bp) | min unique reads | insert bases seen |
+|---|---|---|---|
+| SRR15006545 | 63 | 2 | 7 |
+| SRR15006545 | 63 | 5 | 7 |
+| SRR15006524 | 78 | 2 | 45 |
+| SRR15006524 | 78 | 5 | 45 |
+| SRR15006544 | 90 | 2 | 18 |
+
 ## Negatives: getITD calls in samples with no fragment-analysis call
 
 | min unique reads | samples with any call | total calls |

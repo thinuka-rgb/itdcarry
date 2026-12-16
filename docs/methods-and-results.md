@@ -63,6 +63,13 @@ Recovered: 21 bp (three samples), 27, 48, 63 and 78 bp at both thresholds, and
 at 0.2% VAF with 2 unique reads in SRR15006395 (minimum 2 only). Excluded
 boundary calls were 42 bp in every sample plus one 33 bp call.
 
+Three recovered lengths rest only on trailing calls, where the reads covered
+part of the insert and getITD estimated the full length: 63 bp (SRR15006545,
+7 insert bases seen) and 78 bp (SRR15006524, 45 bases seen) at both
+thresholds, and 90 bp (SRR15006544, 18 bases seen) at minimum 2. For these
+calls the sequence stored in `report.json` is partial. The 21, 27 and 48 bp
+recoveries each include a non-trailing call.
+
 ## What this does not show
 
 - Fifteen samples cannot estimate sensitivity or specificity; no confidence
@@ -71,7 +78,10 @@ boundary calls were 42 bp in every sample plus one 33 bp call.
   matching length does not prove the same duplication.
 - The two long-ITD misses and the 6 bp call are unexplained. Extra calls are
   not called false positives.
-- Only the 5' window edge was examined for boundary artifacts.
+- Three of the recovered lengths (63, 78, 90 bp) are getITD estimates from
+  partially seen inserts, not fully observed duplications.
+- Only the 5' window edge was examined for boundary artifacts; the 3' edge
+  was not checked.
 - The read prefilter's sensitivity and the relation between getITD VAF and the
   fragment-analysis ratio were not measured.
 - This is research software on an archived cohort, not a clinical validation.
