@@ -7,7 +7,10 @@ locally or on GitHub Actions; no web service or cloud account is required.
 **Current status:** a 15-sample pilot on a public AML cohort. getITD 1.5.17
 recovered 8 of 10 published ITD lengths at its default read-support threshold
 (7 of 10 at a stricter one) and made no calls in the 5 fragment-analysis
-negatives. This is a length-only pilot, not a validation; see
+negatives. Three of the recovered lengths (63, 78 and 90 bp) rest only on
+trailing calls, where getITD saw part of the insert and estimated the full
+length (see [Trailing-only matches](#trailing-only-matches)). This is a
+length-only pilot, not a validation; see
 [Results](#results-15-sample-pilot-15-december-2026) and
 [Limitations](#limitations).
 
@@ -141,6 +144,23 @@ only) is not explained and is not classified as a false positive. Ratios are
 the published fragment-analysis mutant-to-wild-type ratios and are shown for
 context only; they were not compared with getITD's VAF.
 
+### Trailing-only matches
+
+getITD marks a call as trailing when the reads cover only part of the insert;
+it then estimates the full ITD length from where the partial insert aligns.
+Three recovered lengths are supported only by trailing calls:
+
+| Sample | Published length | Thresholds | Insert bases seen (longest call) |
+|---|---|---|---|
+| SRR15006545 | 63 bp | min 2 and min 5 | 7 |
+| SRR15006524 | 78 bp | min 2 and min 5 | 45 |
+| SRR15006544 | 90 bp | min 2 only | 18 |
+
+These still count as recovered under the exact-length rule, but the length
+is getITD's estimate rather than an observed full insert, and the `sequence`
+stored in `report.json` for these calls is partial. Every other recovered
+length (21, 27 and 48 bp) has at least one non-trailing call of that length.
+
 ## Reference-boundary calls
 
 The first version of this pipeline reported a 42 bp ITD in every sample of a
@@ -169,6 +189,9 @@ without the full caller output.
   An exact-length match does not prove the same duplication, and two different
   ITDs of the same length cannot be told apart. Position and sequence are
   stored but not used for matching.
+- **Trailing-only matches.** 63, 78 and 90 bp are recovered only through
+  trailing calls whose length getITD estimated from a partial insert (7, 45
+  and 18 bp seen); their stored sequence is partial.
 - **Unexplained misses.** 192 bp (SRR15006453) and 210 bp (SRR15006544) are
   missed at both thresholds, and 90 bp (SRR15006544) is missed at minimum 5.
   The causes have not been established; ITDs that are long relative to the read

@@ -13,6 +13,8 @@ import json
 from html import escape
 from pathlib import Path
 
+from pipeline.summarize import trailing_only
+
 PROFILES = (("2", "default_unique_support_threshold"), ("5", "stricter_unique_support_threshold"))
 
 # Observations that the reports alone do not explain. Keep them factual.
@@ -203,6 +205,20 @@ LABEL_SCRIPT = ("<script>{for(const c of document.querySelectorAll('.stack td'))
                 "c.dataset.l=c.closest('table').querySelector('tr').cells[i]?.textContent||''}}</script>")
 
 
+def trailing_note(reports: list[dict]) -> str:
+    rows = trailing_only(reports)
+    if not rows:
+        return ""
+    by_len: dict[tuple[str, int], list] = {}
+    for acc, length, t, seen in rows:
+        by_len.setdefault((acc, length), []).append((t, seen))
+    parts = [f"{length} bp ({esc(acc)}, {max(s for _, s in v)} bases seen, min {' and '.join(t for t, _ in v)})"
+             for (acc, length), v in sorted(by_len.items(), key=lambda kv: kv[0][1])]
+    return ('<p class="caveat">Recovered only by trailing calls: ' + "; ".join(parts) +
+            ". For a trailing call the reads cover part of the insert and getITD estimates the full length, "
+            "so these lengths are estimates and the stored sequence is partial.</p>")
+
+
 def build(reports: list[dict], run_label: str) -> str:
     s = stats(reports)
     two, five = s["2"], s["5"]
@@ -224,6 +240,7 @@ def build(reports: list[dict], run_label: str) -> str:
 <div><b>{two["neg_calls"]}/{s["neg"]}</b><span>fragment-analysis negatives with any kept call, at either threshold</span></div>
 <div><b>{two["excluded"]}/{s["n"]}</b><span>samples with an excluded reference-boundary call at minimum 2 ({esc(", ".join(map(str, two["excluded_lengths"])))} bp)</span></div>
 </div>
+{trailing_note(reports)}
 </header>
 <section class="band grid">
 <div><h2>Each published ITD, by length</h2>
